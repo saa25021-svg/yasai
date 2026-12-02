@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ベジキャッチ！収穫ラッシュ - Firebase & GitHub Pages Game</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Tone.js (効果音生成用・外部音源URL不要) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+            touch-action: manipulation;
+        }
+        /* ゲームキャンバスのカスタムスタイル */
+        #game-canvas {
+            background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 65%, #86efac 65%, #4ade80 100%);
+            border-radius: 1rem;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.08);
+            touch-action: none; /* スマホでのスワイプ時に画面スクロールを防止 */
+            cursor: pointer;
+        }
+        .btn-game {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 #065f46;
+        }
+        .btn-game:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #065f46;
+        }
+        .btn-amber {
+            box-shadow: 0 4px 0 #b45309;
+        }
+        .btn-amber:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #b45309;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- ヘッダーナビゲーション -->
+    <header class="bg-emerald-700 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <span class="text-2xl">🧺</span>
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">ベジキャッチ！ <span class="text-xs font-bold bg-amber-500 text-white px-2 py-0.5 rounded-full hidden sm:inline">収穫ラッシュ</span></h1>
+            </div>
+
+            <!-- ログイン状態表示 -->
+            <div class="flex items-center space-x-3">
+                <button id="sound-toggle-btn" title="効果音オン/オフ" class="bg-emerald-800 hover:bg-emerald-900 text-emerald-100 w-9 h-9 rounded-full flex items-center justify-center transition">
+                    <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+                </button>
+
+                <!-- 未ログイン時 -->
+                <button id="login-btn" class="bg-white text-emerald-800 hover:bg-emerald-50 font-bold py-2 px-4 rounded-xl shadow transition flex items-center space-x-2 text-xs sm:text-sm cursor-pointer">
+                    <i class="fa-brands fa-google text-red-500"></i>
+                    <span>Googleログイン</span>
+                </button>
+
+                <!-- ログイン済み時 -->
+                <div id="user-profile" class="hidden flex items-center space-x-2 sm:space-x-3">
+                    <img id="user-avatar" src="https://placehold.co/40x40/10b981/ffffff?text=U" alt="User" class="w-8 h-8 rounded-full border-2 border-amber-300">
+                    <span id="user-name" class="text-xs sm:text-sm font-bold hidden sm:inline">プレイヤー</span>
+                    <button id="logout-btn" class="bg-emerald-800 hover:bg-emerald-900 text-emerald-100 text-xs py-1.5 px-3 rounded-lg transition cursor-pointer">
+                        ログアウト
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6">
+
+        <!-- 未ログイン時のウェルカム画面 -->
+        <div id="welcome-view" class="bg-white rounded-3xl shadow-lg border-2 border-emerald-200 p-8 text-center my-6 max-w-2xl mx-auto">
+            <div class="text-6xl mb-4 animate-bounce">🍅🥕🌽</div>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-emerald-800 mb-3">空から降る新鮮野菜をキャッチしよう！</h2>
+            <p class="text-slate-600 mb-6 text-sm sm:text-base leading-relaxed">
+                制限時間は30秒！カゴを左右に動かして野菜や果物をたくさん収穫しよう。<br>
+                ハイスコアはクラウドに自動保存され、全国のプレイヤーとランキングで競えます！
+            </p>
+            <div class="bg-emerald-50 rounded-2xl p-4 mb-6 text-left max-w-md mx-auto text-xs sm:text-sm space-y-1.5 border border-emerald-100">
+                <p class="font-bold text-emerald-800 mb-1">📋 ルール・アイテム一覧</p>
+                <p>🥬 🥕 🍅 野菜キャッチ：<strong>+100点</strong>（連続でコンボボーナス！）</p>
+                <p>👑 黄金のりんご：<strong>+500点 ＆ 時間+2秒</strong>（レアアイテム！）</p>
+                <p>🐛 害虫・毒キノコ：<strong>-200点 ＆ 時間-3秒</strong>（避けよう！）</p>
+            </div>
+            <button id="welcome-login-btn" class="btn-game bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-3.5 px-8 rounded-2xl text-base inline-flex items-center space-x-2 cursor-pointer">
+                <i class="fa-brands fa-google"></i>
+                <span>Googleアカウントでプレイ開始</span>
+            </button>
+
+            <!-- ログインエラー発生時の原因・対処法ガイド表示エリア -->
+            <div id="auth-error-box" class="hidden mt-6 bg-red-50 border-2 border-red-200 rounded-2xl p-4 text-left max-w-md mx-auto">
+                <p class="text-sm font-extrabold text-red-700 flex items-center mb-1">
+                    <i class="fa-solid fa-triangle-exclamation mr-2"></i> ログインエラーが発生しました
+                </p>
+                <p id="auth-error-detail" class="text-xs text-red-600 font-mono bg-white p-2 rounded border border-red-100 mb-2 break-all"></p>
+                <div id="auth-error-solution" class="text-xs text-slate-700 space-y-1"></div>
+            </div>
+        </div>
+
+        <!-- ログイン後のゲーム＆ランキング画面 -->
+        <div id="app-view" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- 左側（メイン）：ゲームエリア (7カラム) -->
+            <div class="lg:col-span-7 bg-white p-4 sm:p-5 rounded-3xl shadow-md border border-emerald-100 flex flex-col items-center">
+                
+                <!-- スコア・タイマー・ハイスコア表示バー -->
+                <div class="w-full grid grid-cols-3 gap-2 mb-3 text-center">
+                    <div class="bg-slate-100 rounded-2xl p-2 border border-slate-200">
+                        <div class="text-[10px] sm:text-xs font-bold text-slate-500">スコア</div>
+                        <div id="score-display" class="text-lg sm:text-2xl font-extrabold text-emerald-700">0</div>
+                    </div>
+                    <div class="bg-amber-50 rounded-2xl p-2 border border-amber-200">
+                        <div class="text-[10px] sm:text-xs font-bold text-amber-700">のこり時間</div>
+                        <div id="timer-display" class="text-lg sm:text-2xl font-extrabold text-amber-600">30.0s</div>
+                    </div>
+                    <div class="bg-emerald-50 rounded-2xl p-2 border border-emerald-200">
+                        <div class="text-[10px] sm:text-xs font-bold text-emerald-700">自己ベスト</div>
+                        <div id="best-score-display" class="text-lg sm:text-2xl font-extrabold text-emerald-800">0</div>
+                    </div>
+                </div>
+
+                <!-- ゲームキャンバスコンテナ -->
+                <div id="canvas-wrapper" class="relative w-full aspect-[4/3] max-h-[420px] overflow-hidden rounded-2xl border-2 border-emerald-300">
+                    <canvas id="game-canvas" class="w-full h-full block"></canvas>
+
+                    <!-- ゲーム開始前 / ゲームオーバー時のオーバーレイ -->
+                    <div id="game-overlay" class="absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white">
+                        <div id="overlay-emoji" class="text-5xl mb-2">🧺</div>
+                        <h3 id="overlay-title" class="text-2xl sm:text-3xl font-extrabold mb-1">準備はいいですか？</h3>
+                        <p id="overlay-subtitle" class="text-xs sm:text-sm text-emerald-100 mb-5">PCは左右キー/マウス、スマホは画面をなぞって移動！</p>
+                        
+                        <div id="result-box" class="hidden bg-white/95 text-slate-800 rounded-2xl p-4 mb-5 w-full max-w-xs shadow-lg">
+                            <div class="text-xs font-bold text-slate-500">今回の収穫スコア</div>
+                            <div id="final-score" class="text-3xl font-extrabold text-emerald-600 my-1">0 点</div>
+                            <div id="new-record-badge" class="hidden inline-block bg-amber-500 text-white text-xs font-extrabold px-3 py-1 rounded-full animate-pulse">
+                                🎉 自己ベスト更新！クラウド保存完了
+                            </div>
+                        </div>
+
+                        <button id="start-game-btn" class="btn-amber bg-amber-500 hover:bg-amber-400 text-white font-extrabold py-3 px-8 rounded-2xl text-lg flex items-center space-x-2 cursor-pointer">
+                            <i class="fa-solid fa-play"></i>
+                            <span>スタート！</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- キャンバス外の操作コントロール（スマホ・タブレット用ボタン＋説明） -->
+                <div class="w-full mt-4 flex flex-col items-center">
+                    <div class="flex justify-center space-x-4 w-full max-w-xs sm:hidden">
+                        <button id="btn-left" class="flex-1 bg-emerald-600 active:bg-emerald-700 text-white py-3.5 rounded-2xl font-extrabold text-xl shadow select-none">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <button id="btn-right" class="flex-1 bg-emerald-600 active:bg-emerald-700 text-white py-3.5 rounded-2xl font-extrabold text-xl shadow select-none">
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2 text-center">
+                        <i class="fa-solid fa-circle-info text-emerald-600 mr-1"></i>
+                        操作方法：キーボードの <strong>← / →</strong> キー、または画面内のドラッグ・タッチでカゴを移動
+                    </p>
+                </div>
+            </div>
+
+            <!-- 右側（サブ）：ランキング ＆ プレイ履歴 (5カラム) -->
+            <div class="lg:col-span-5 space-y-5">
+                
+                <!-- みんなのハイスコアランキング（加点要素） -->
+                <div class="bg-white p-5 rounded-3xl shadow-md border border-emerald-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-extrabold text-emerald-800 flex items-center">
+                            <i class="fa-solid fa-trophy text-amber-500 mr-2"></i> 収穫王ランキング TOP10
+                        </h3>
+                        <span class="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">リアルタイム</span>
+                    </div>
+                    <div id="ranking-list" class="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                        <div class="text-center py-6 text-slate-400 text-sm">ランキングを読み込み中...</div>
+                    </div>
+                </div>
+
+                <!-- 自分のプレイ履歴（クラウド保存データの確認・リセット） -->
+                <div class="bg-white p-5 rounded-3xl shadow-md border border-slate-200">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-base font-extrabold text-slate-700 flex items-center">
+                            <i class="fa-solid fa-clock-rotate-left text-emerald-600 mr-2"></i> あなたの記録データ
+                        </h3>
+                        <button id="reset-record-btn" class="text-xs text-red-500 hover:text-red-700 hover:bg-red-50 px-2.5 py-1 rounded-lg transition font-bold cursor-pointer">
+                            <i class="fa-solid fa-trash-can mr-1"></i>記録をリセット
+                        </button>
+                    </div>
+                    <div id="my-stats-box" class="bg-slate-50 rounded-2xl p-3.5 text-xs space-y-2 border border-slate-100">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">プレイヤー名：</span>
+                            <span id="stat-name" class="font-bold text-slate-700">-</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">クラウド保存ハイスコア：</span>
+                            <span id="stat-highscore" class="font-extrabold text-emerald-700">0 点</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">総プレイ回数：</span>
+                            <span id="stat-playcount" class="font-bold text-slate-700">0 回</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">最終更新日時：</span>
+                            <span id="stat-updated" class="text-slate-600">-</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- フッター -->
+    <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500 mt-auto">
+        <p>ベジキャッチ！収穫ラッシュ - Firebase & GitHub Pages Web Game</p>
+    </footer>
+
+    <!-- カスタム通知トースト（alertの代わり） -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-800 text-white px-5 py-3 rounded-2xl shadow-xl transform translate-y-24 opacity-0 transition-all duration-300 z-50 text-sm flex items-center space-x-2">
+        <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toast-message">メッセージ</span>
+    </div>
+
+    <!-- リセット確認モーダル（confirmの代わり） -->
+    <div id="reset-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl">
+            <h4 class="text-lg font-extrabold text-slate-800 mb-2">記録をリセットしますか？</h4>
+            <p class="text-sm text-slate-600 mb-6">クラウドに保存されているあなたのハイスコアとプレイ回数が0にリセットされます。</p>
+            <div class="flex justify-end space-x-3">
+                <button id="cancel-reset-btn" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-bold cursor-pointer">キャンセル</button>
+                <button id="confirm-reset-btn" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-bold cursor-pointer">リセットする</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK & ゲームロジック -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            GoogleAuthProvider, 
+            signInWithPopup, 
+            signInWithRedirect,
+            getRedirectResult,
+            signOut, 
+            onAuthStateChanged 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            collection, 
+            doc, 
+            setDoc, 
+            deleteDoc, 
+            onSnapshot, 
+            serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. Firebase 初期設定（ご指定のプロジェクト設定）
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyDy7qYPxAEHfHZ_EyDCK_Nw4uiWU7qPb0g",
+            authDomain: "yasai-8dfc0.firebaseapp.com",
+            projectId: "yasai-8dfc0",
+            storageBucket: "yasai-8dfc0.firebasestorage.app",
+            messagingSenderId: "990045447528",
+            appId: "1:990045447528:web:6a074729a8d8cd3c35a2dd"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+        const scoresCollectionRef = collection(db, 'veggie_game_scores');
+
+        // ==========================================
+        // 2. 状態変数・DOM要素の取得
+        // ==========================================
+        let currentUser = null;
+        let myBestScore = 0;
+        let myPlayCount = 0;
+        let unsubscribeScores = null;
+
+        const loginBtn = document.getElementById('login-btn');
+        const welcomeLoginBtn = document.getElementById('welcome-login-btn');
+        const logoutBtn = document.getElementById('logout-btn');
+        const userProfile = document.getElementById('user-profile');
+        const userAvatar = document.getElementById('user-avatar');
+        const userName = document.getElementById('user-name');
+        const welcomeView = document.getElementById('welcome-view');
+        const appView = document.getElementById('app-view');
+
+        // ==========================================
+        // 3. ユーティリティ関数（トースト通知・HTMLエスケープ）
+        // ==========================================
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMsg.textContent = message;
+            toastIcon.className = isError 
+                ? 'fa-solid fa-circle-exclamation text-red-400' 
+                : 'fa-solid fa-circle-check text-emerald-400';
+
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-24', 'opacity-0');
+            }, 3500);
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // ==========================================
+        // 4. サウンド機能（Tone.js・外部音源URL不要）
+        // ==========================================
+        let soundEnabled = true;
+        let synth = null;
+
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+            }
+            if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                Tone.start();
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!synth) return;
+                const now = Tone.now();
+                if (type === 'catch') {
+                    synth.triggerAttackRelease("C5", "16n", now);
+                    synth.triggerAttackRelease("E5", "16n", now + 0.05);
+                } else if (type === 'gold') {
+                    synth.triggerAttackRelease("E5", "16n", now);
+                    synth.triggerAttackRelease("G5", "16n", now + 0.06);
+                    synth.triggerAttackRelease("C6", "8n", now + 0.12);
+                } else if (type === 'bad') {
+                    synth.triggerAttackRelease("G2", "8n", now);
+                    synth.triggerAttackRelease("F#2", "8n", now + 0.08);
+                } else if (type === 'gameover') {
+                    synth.triggerAttackRelease("C5", "8n", now);
+                    synth.triggerAttackRelease("G4", "8n", now + 0.12);
+                    synth.triggerAttackRelease("E4", "8n", now + 0.24);
+                    synth.triggerAttackRelease("C4", "4n", now + 0.36);
+                }
+            } catch (e) {
+                // オーディオ再生エラーは無視
+            }
+        }
+
+        const soundToggleBtn = document.getElementById('sound-toggle-btn');
+        const soundIcon = document.getElementById('sound-icon');
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundIcon.className = soundEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark text-red-300';
+            showToast(soundEnabled ? '効果音：オン' : '効果音：オフ');
+        });
+
+        // ==========================================
+        // 5. Google認証処理（ポップアップ＆リダイレクト両対応）
+        // ==========================================
+        const authErrorBox = document.getElementById('auth-error-box');
+        const authErrorDetail = document.getElementById('auth-error-detail');
+        const authErrorSolution = document.getElementById('auth-error-solution');
+
+        function displayAuthError(error) {
+            authErrorBox.classList.remove('hidden');
+            authErrorDetail.textContent = `${error.code || 'Error'}: ${error.message}`;
+
+            let solutionHTML = '';
+            if (error.code === 'auth/unauthorized-domain') {
+                const currentDomain = window.location.hostname || '(ローカルファイル)';
+                solutionHTML = `
+                    <p class="font-bold text-red-700">【原因】現在のドメイン（<code>${escapeHTML(currentDomain)}</code>）がFirebaseで許可されていません。</p>
+                    <p>1. Firebaseコンソール ＞ <strong>Authentication</strong> ＞ <strong>設定</strong> ＞ <strong>承認済みドメイン</strong> を開く</p>
+                    <p>2. 「ドメインを追加」から <strong><code>${escapeHTML(currentDomain)}</code></strong> を追加してください。</p>
+                    <p class="text-slate-500 mt-1">※HTMLファイルをダブルクリック（file://）で直接開いている場合はログインできません。GitHub Pagesにアップロードして開いてください。</p>
+                `;
+            } else if (error.code === 'auth/operation-not-allowed') {
+                solutionHTML = `
+                    <p class="font-bold text-red-700">【原因】Firebase側でGoogleログインが有効になっていません。</p>
+                    <p>Firebaseコンソール ＞ Authentication ＞ Sign-in method で「Google」を有効にして保存してください。</p>
+                `;
+            } else if (error.code === 'auth/popup-closed-by-user') {
+                solutionHTML = `<p>ログイン画面が閉じられました。もう一度ボタンを押してアカウントを選択してください。</p>`;
+            } else {
+                solutionHTML = `
+                    <p>・HTMLファイルをPCから直接（file://）開いている場合は、GitHub PagesのURL（https://〜）から開いてください。</p>
+                    <p>・スマホのLINEやInstagram内ブラウザではなく、SafariやChromeで開いてください。</p>
+                `;
+            }
+            authErrorSolution.innerHTML = solutionHTML;
+        }
+
+        // リダイレクトログインからの復帰結果をチェック
+        getRedirectResult(auth).catch((error) => {
+            console.error("Redirect Login Error:", error);
+            displayAuthError(error);
+        });
+
+        async function handleLogin() {
+            authErrorBox.classList.add('hidden');
+            try {
+                // まずはPCでもスムーズなポップアップ認証を試行
+                await signInWithPopup(auth, provider);
+                showToast('ログインしました！');
+            } catch (error) {
+                console.error("Login Error:", error);
+                // ポップアップがブロックされた場合（スマホや一部ブラウザ）は自動でリダイレクト認証へ切り替え
+                if (error.code === 'auth/popup-blocked' || error.code === 'auth/cancelled-popup-request') {
+                    showToast('認証画面へ移動します...');
+                    try {
+                        await signInWithRedirect(auth, provider);
+                    } catch (redirectError) {
+                        displayAuthError(redirectError);
+                    }
+                } else {
+                    showToast('ログインできませんでした。画面の案内を確認してください。', true);
+                    displayAuthError(error);
+                }
+            }
+        }
+
+        async function handleLogout() {
+            try {
+                if (isPlaying) stopGame(false);
+                if (unsubscribeScores) unsubscribeScores();
+                await signOut(auth);
+                showToast('ログアウトしました');
+            } catch (error) {
+                console.error("Logout Error:", error);
+                showToast('ログアウトに失敗しました', true);
+            }
+        }
+
+        loginBtn.addEventListener('click', handleLogin);
+        welcomeLoginBtn.addEventListener('click', handleLogin);
+        logoutBtn.addEventListener('click', handleLogout);
+
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                loginBtn.classList.add('hidden');
+                userProfile.classList.remove('hidden');
+                welcomeView.classList.add('hidden');
+                appView.classList.remove('hidden');
+
+                userName.textContent = user.displayName || 'ゲスト農家';
+                document.getElementById('stat-name').textContent = user.displayName || 'ゲスト農家';
+                if (user.photoURL) userAvatar.src = user.photoURL;
+
+                resizeCanvas();
+                drawInitialScene();
+                subscribeToRankings();
+            } else {
+                loginBtn.classList.remove('hidden');
+                userProfile.classList.add('hidden');
+                welcomeView.classList.remove('hidden');
+                appView.classList.add('hidden');
+                myBestScore = 0;
+                myPlayCount = 0;
+            }
+        });
+
+        // ==========================================
+        // 6. Firestore スコア保存・ランキング購読
+        // ==========================================
+        function subscribeToRankings() {
+            if (!currentUser) return;
+
+            unsubscribeScores = onSnapshot(scoresCollectionRef, (snapshot) => {
+                const players = [];
+                let foundMe = false;
+
+                snapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    players.push({ uid: docSnap.id, ...data });
+
+                    if (docSnap.id === currentUser.uid) {
+                        foundMe = true;
+                        myBestScore = data.highScore || 0;
+                        myPlayCount = data.playCount || 0;
+                        updateMyStatsUI(data);
+                    }
+                });
+
+                if (!foundMe) {
+                    myBestScore = 0;
+                    myPlayCount = 0;
+                    updateMyStatsUI({ highScore: 0, playCount: 0, updatedAt: null });
+                }
+
+                // ハイスコア順に並べ替え（JavaScript側でソートしてインデックスエラー防止）
+                players.sort((a, b) => (b.highScore || 0) - (a.highScore || 0));
+                renderRankingList(players.slice(0, 10));
+            }, (error) => {
+                console.error("Firestore Subscribe Error:", error);
+                showToast('ランキングの読み込みに失敗しました。Firestoreルールを確認してください。', true);
+            });
+        }
+
+        function updateMyStatsUI(data) {
+            document.getElementById('best-score-display').textContent = data.highScore || 0;
+            document.getElementById('stat-highscore').textContent = `${data.highScore || 0} 点`;
+            document.getElementById('stat-playcount').textContent = `${data.playCount || 0} 回`;
+            
+            if (data.updatedAt && data.updatedAt.toDate) {
+                const d = data.updatedAt.toDate();
+                document.getElementById('stat-updated').textContent = `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+            } else {
+                document.getElementById('stat-updated').textContent = '未記録';
+            }
+        }
+
+        function renderRankingList(topPlayers) {
+            const rankingList = document.getElementById('ranking-list');
+            if (topPlayers.length === 0) {
+                rankingList.innerHTML = `<div class="text-center py-6 text-slate-400 text-sm">まだ記録がありません。一番乗りを目指そう！</div>`;
+                return;
+            }
+
+            rankingList.innerHTML = topPlayers.map((player, index) => {
+                const isMe = currentUser && player.uid === currentUser.uid;
+                let rankBadge = `<span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center">${index + 1}</span>`;
+                if (index === 0) rankBadge = `<span class="text-xl">🥇</span>`;
+                if (index === 1) rankBadge = `<span class="text-xl">🥈</span>`;
+                if (index === 2) rankBadge = `<span class="text-xl">🥉</span>`;
+
+                return `
+                    <div class="flex items-center justify-between p-2.5 rounded-2xl border ${isMe ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-100'}">
+                        <div class="flex items-center space-x-2.5 overflow-hidden">
+                            <div class="w-7 flex justify-center shrink-0">${rankBadge}</div>
+                            <img src="${escapeHTML(player.photoURL) || 'https://placehold.co/32x32/10b981/ffffff?text=U'}" alt="User" class="w-7 h-7 rounded-full shrink-0">
+                            <span class="text-xs sm:text-sm font-bold text-slate-700 truncate">
+                                ${escapeHTML(player.displayName || '名無し農家')}
+                                ${isMe ? '<span class="text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded ml-1">あなた</span>' : ''}
+                            </span>
+                        </div>
+                        <div class="font-extrabold text-emerald-700 text-sm shrink-0 ml-2">
+                            ${player.highScore || 0} <span class="text-xs font-normal">点</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // スコアをFirestoreへ保存
+        async function saveGameResultToCloud(finalScore) {
+            if (!currentUser) return false;
+
+            const isNewRecord = finalScore > myBestScore;
+            const newHighScore = isNewRecord ? finalScore : myBestScore;
+            const newPlayCount = myPlayCount + 1;
+
+            try {
+                const userDocRef = doc(db, 'veggie_game_scores', currentUser.uid);
+                await setDoc(userDocRef, {
+                    displayName: currentUser.displayName || 'ゲスト農家',
+                    photoURL: currentUser.photoURL || '',
+                    highScore: newHighScore,
+                    playCount: newPlayCount,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+
+                return isNewRecord;
+            } catch (error) {
+                console.error("Save Score Error:", error);
+                showToast('スコアの保存に失敗しました: ' + error.message, true);
+                return false;
+            }
+        }
+
+        // 記録リセット処理（削除機能）
+        const resetModal = document.getElementById('reset-modal');
+        document.getElementById('reset-record-btn').addEventListener('click', () => {
+            resetModal.classList.remove('hidden');
+            resetModal.classList.add('flex');
+        });
+        document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+            resetModal.classList.add('hidden');
+            resetModal.classList.remove('flex');
+        });
+        document.getElementById('confirm-reset-btn').addEventListener('click', async () => {
+            if (!currentUser) return;
+            try {
+                await deleteDoc(doc(db, 'veggie_game_scores', currentUser.uid));
+                showToast('クラウド上の記録をリセットしました');
+            } catch (error) {
+                console.error("Reset Error:", error);
+                showToast('リセットに失敗しました', true);
+            } finally {
+                resetModal.classList.add('hidden');
+                resetModal.classList.remove('flex');
+            }
+        });
+
+        // ==========================================
+        // 7. HTML5 Canvas ゲームエンジン
+        // ==========================================
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const canvasWrapper = document.getElementById('canvas-wrapper');
+
+        const scoreDisplay = document.getElementById('score-display');
+        const timerDisplay = document.getElementById('timer-display');
+        const gameOverlay = document.getElementById('game-overlay');
+        const startGameBtn = document.getElementById('start-game-btn');
+        const resultBox = document.getElementById('result-box');
+        const finalScoreEl = document.getElementById('final-score');
+        const newRecordBadge = document.getElementById('new-record-badge');
+
+        // ゲームパラメータ
+        let isPlaying = false;
+        let score = 0;
+        let combo = 0;
+        let timeLeft = 30.0;
+        let lastFrameTime = 0;
+        let spawnTimer = 0;
+        let animationFrameId = null;
+
+        // プレイヤー（カゴ）の状態
+        const basket = {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 44,
+            speed: 480
+        };
+
+        // キー入力状態
+        const keys = { ArrowLeft: false, ArrowRight: false };
+
+        // 落下アイテムリストとエフェクトテキスト
+        let fallingItems = [];
+        let floatingTexts = [];
+
+        // アイテム定義
+        const ITEM_TYPES = [
+            { emoji: '🍅', points: 100, timeBonus: 0, type: 'good', weight: 25 },
+            { emoji: '🥕', points: 100, timeBonus: 0, type: 'good', weight: 25 },
+            { emoji: '🥬', points: 100, timeBonus: 0, type: 'good', weight: 20 },
+            { emoji: '🌽', points: 150, timeBonus: 0, type: 'good', weight: 15 },
+            { emoji: '👑', points: 500, timeBonus: 2, type: 'gold', weight: 5 },
+            { emoji: '🐛', points: -200, timeBonus: -3, type: 'bad', weight: 10 },
+            { emoji: '🍄', points: -200, timeBonus: -3, type: 'bad', weight: 10 }
+        ];
+
+        // レスポンシブキャンバスサイズ調整
+        function resizeCanvas() {
+            const rect = canvasWrapper.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            basket.width = Math.max(60, canvas.width * 0.14);
+            basket.height = basket.width * 0.6;
+            basket.y = canvas.height - basket.height - 14;
+            if (basket.x === 0 || basket.x > canvas.width - basket.width) {
+                basket.x = (canvas.width - basket.width) / 2;
+            }
+            if (!isPlaying) drawInitialScene();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // 初期背景描画
+        function drawInitialScene() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawClouds();
+            drawBasket();
+        }
+
+        function drawClouds() {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+            ctx.beginPath();
+            ctx.arc(canvas.width * 0.2, canvas.height * 0.18, 24, 0, Math.PI * 2);
+            ctx.arc(canvas.width * 0.25, canvas.height * 0.16, 30, 0, Math.PI * 2);
+            ctx.arc(canvas.width * 0.31, canvas.height * 0.19, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(canvas.width * 0.72, canvas.height * 0.25, 20, 0, Math.PI * 2);
+            ctx.arc(canvas.width * 0.77, canvas.height * 0.23, 26, 0, Math.PI * 2);
+            ctx.arc(canvas.width * 0.82, canvas.height * 0.26, 18, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawBasket() {
+            // カゴの本体（台形）
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.moveTo(basket.x, basket.y);
+            ctx.lineTo(basket.x + basket.width, basket.y);
+            ctx.lineTo(basket.x + basket.width * 0.85, basket.y + basket.height);
+            ctx.lineTo(basket.x + basket.width * 0.15, basket.y + basket.height);
+            ctx.closePath();
+            ctx.fill();
+
+            // カゴの縁
+            ctx.fillStyle = '#d97706';
+            ctx.beginPath();
+            ctx.roundRect(basket.x - 4, basket.y - 4, basket.width + 8, 10, 5);
+            ctx.fill();
+
+            // カゴの編み目模様
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(basket.x + basket.width * 0.3, basket.y + 6);
+            ctx.lineTo(basket.x + basket.width * 0.35, basket.y + basket.height);
+            ctx.moveTo(basket.x + basket.width * 0.7, basket.y + 6);
+            ctx.lineTo(basket.x + basket.width * 0.65, basket.y + basket.height);
+            ctx.stroke();
+        }
+
+        // ランダムにアイテムを選択
+        function spawnItem() {
+            const totalWeight = ITEM_TYPES.reduce((sum, item) => sum + item.weight, 0);
+            let rand = Math.random() * totalWeight;
+            let selected = ITEM_TYPES[0];
+            for (const item of ITEM_TYPES) {
+                if (rand < item.weight) {
+                    selected = item;
+                    break;
+                }
+                rand -= item.weight;
+            }
+
+            const size = Math.max(28, canvas.width * 0.065);
+            const padding = size;
+            const x = padding + Math.random() * (canvas.width - padding * 2);
+            // 時間が進むにつれて落下スピードが少し速くなる
+            const speedMultiplier = 1 + (30 - timeLeft) * 0.025;
+            const speed = (180 + Math.random() * 120) * speedMultiplier;
+
+            fallingItems.push({
+                ...selected,
+                x: x,
+                y: -size,
+                size: size,
+                speed: speed
+            });
+        }
+
+        // ポップアップテキスト追加
+        function addFloatingText(text, x, y, color) {
+            floatingTexts.push({
+                text, x, y, color,
+                alpha: 1.0,
+                vy: -55
+            });
+        }
+
+        // ゲーム開始処理
+        function startGame() {
+            initAudio();
+            resizeCanvas();
+            isPlaying = true;
+            score = 0;
+            combo = 0;
+            timeLeft = 30.0;
+            fallingItems = [];
+            floatingTexts = [];
+            spawnTimer = 0;
+
+            scoreDisplay.textContent = '0';
+            timerDisplay.textContent = '30.0s';
+            gameOverlay.classList.add('hidden');
+            resultBox.classList.add('hidden');
+            newRecordBadge.classList.add('hidden');
+
+            lastFrameTime = performance.now();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // ゲーム終了処理
+        async function stopGame(saveToCloud = true) {
+            isPlaying = false;
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+
+            if (saveToCloud) {
+                playSound('gameover');
+                document.getElementById('overlay-emoji').textContent = '🧺✨';
+                document.getElementById('overlay-title').textContent = 'タイムアップ！';
+                document.getElementById('overlay-subtitle').textContent = 'お疲れさまでした！';
+                finalScoreEl.textContent = `${score} 点`;
+                resultBox.classList.remove('hidden');
+                startGameBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i><span>もう一度プレイ</span>';
+                gameOverlay.classList.remove('hidden');
+
+                // Firebaseへスコア保存
+                const isNewRecord = await saveGameResultToCloud(score);
+                if (isNewRecord) {
+                    newRecordBadge.classList.remove('hidden');
+                    showToast('🎉 自己ベスト更新！クラウドに保存しました！');
+                }
+            }
+        }
+
+        // メインゲームループ
+        function gameLoop(now) {
+            if (!isPlaying) return;
+
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+
+            // タイマー更新
+            timeLeft -= dt;
+            if (timeLeft <= 0) {
+                timeLeft = 0;
+                timerDisplay.textContent = '0.0s';
+                stopGame(true);
+                return;
+            }
+            timerDisplay.textContent = `${timeLeft.toFixed(1)}s`;
+
+            // カゴのキーボード移動
+            if (keys.ArrowLeft) basket.x -= basket.speed * dt;
+            if (keys.ArrowRight) basket.x += basket.speed * dt;
+            basket.x = Math.max(0, Math.min(canvas.width - basket.width, basket.x));
+
+            // アイテム生成
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnItem();
+                // 終盤は出現間隔が短くなる
+                spawnTimer = Math.max(0.28, 0.65 - (30 - timeLeft) * 0.012);
+            }
+
+            // 描画クリア
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawClouds();
+
+            // アイテムの更新と当たり判定
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            for (let i = fallingItems.length - 1; i >= 0; i--) {
+                const item = fallingItems[i];
+                item.y += item.speed * dt;
+
+                // アイテム描画
+                ctx.font = `${item.size}px sans-serif`;
+                ctx.fillText(item.emoji, item.x, item.y);
+
+                // カゴとの当たり判定
+                const hitX = item.x > basket.x - 8 && item.x < basket.x + basket.width + 8;
+                const hitY = item.y + item.size * 0.35 >= basket.y && item.y - item.size * 0.35 <= basket.y + basket.height * 0.6;
+
+                if (hitX && hitY) {
+                    if (item.type === 'good' || item.type === 'gold') {
+                        combo++;
+                        const bonus = combo >= 3 ? Math.floor(combo * 10) : 0;
+                        const gained = item.points + bonus;
+                        score += gained;
+                        if (item.timeBonus > 0) timeLeft = Math.min(30.0, timeLeft + item.timeBonus);
+
+                        playSound(item.type === 'gold' ? 'gold' : 'catch');
+                        const label = combo >= 3 ? `+${gained} (${combo}コンボ!)` : `+${gained}`;
+                        addFloatingText(label, item.x, basket.y - 12, item.type === 'gold' ? '#d97706' : '#059669');
+                    } else {
+                        // 害虫・毒キノコ
+                        combo = 0;
+                        score = Math.max(0, score + item.points);
+                        timeLeft = Math.max(0, timeLeft + item.timeBonus);
+                        playSound('bad');
+                        addFloatingText(`${item.points} / -3秒!`, item.x, basket.y - 12, '#dc2626');
+                    }
+                    scoreDisplay.textContent = score;
+                    fallingItems.splice(i, 1);
+                    continue;
+                }
+
+                // 画面外（地面）に落ちた場合
+                if (item.y > canvas.height + item.size) {
+                    if (item.type === 'good') combo = 0;
+                    fallingItems.splice(i, 1);
+                }
+            }
+
+            // カゴ描画
+            drawBasket();
+
+            // フローティングテキスト描画
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.alpha -= dt * 1.4;
+                if (ft.alpha <= 0) {
+                    floatingTexts.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.font = 'bold 16px "M PLUS Rounded 1c", sans-serif';
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 8. 操作イベント（キーボード・マウス・タッチ）
+        // ==========================================
+        startGameBtn.addEventListener('click', startGame);
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a') keys.ArrowLeft = true;
+            if (e.key === 'ArrowRight' || e.key === 'd') keys.ArrowRight = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a') keys.ArrowLeft = false;
+            if (e.key === 'ArrowRight' || e.key === 'd') keys.ArrowRight = false;
+        });
+
+        // マウス移動（キャンバス上）
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isPlaying) return;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            basket.x = Math.max(0, Math.min(canvas.width - basket.width, mouseX - basket.width / 2));
+        });
+
+        // スマホタッチ移動（キャンバス上の指スライド）
+        function handleTouchMove(e) {
+            if (!isPlaying) return;
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touchX = e.touches[0].clientX - rect.left;
+            basket.x = Math.max(0, Math.min(canvas.width - basket.width, touchX - basket.width / 2));
+        }
+        canvas.addEventListener('touchstart', handleTouchMove, { passive: false });
+        canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+
+        // スマホ用左右ボタンの押しっぱなし対応
+        const btnLeft = document.getElementById('btn-left');
+        const btnRight = document.getElementById('btn-right');
+
+        btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); keys.ArrowLeft = true; });
+        btnLeft.addEventListener('touchend', () => { keys.ArrowLeft = false; });
+        btnLeft.addEventListener('mousedown', () => { keys.ArrowLeft = true; });
+        btnLeft.addEventListener('mouseup', () => { keys.ArrowLeft = false; });
+
+        btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); keys.ArrowRight = true; });
+        btnRight.addEventListener('touchend', () => { keys.ArrowRight = false; });
+        btnRight.addEventListener('mousedown', () => { keys.ArrowRight = true; });
+        btnRight.addEventListener('mouseup', () => { keys.ArrowRight = false; });
+
+        // 初期描画実行
+        window.onload = () => {
+            resizeCanvas();
+            drawInitialScene();
+        };
+    </script>
+</body>
+</html>
